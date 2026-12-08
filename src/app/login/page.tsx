@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { ArrowLeft, Compass } from "lucide-react";
+import ThemeSwitcher from "../components/theme-switcher";
 
 function LoginForm() {
   const router = useRouter();
@@ -46,12 +47,15 @@ function LoginForm() {
   return (
     <main className="auth-page">
       <section className="auth-visual" aria-label="Travel inspiration">
-        <Link className="auth-brand" href="/">
-          <span className="auth-brand-icon">
-            <Compass size={21} />
-          </span>
-          <span>TripWise</span>
-        </Link>
+        <div className="auth-visual-top">
+          <Link className="auth-brand" href="/">
+            <span className="auth-brand-icon">
+              <Compass size={21} />
+            </span>
+            <span>TripWise</span>
+          </Link>
+          <ThemeSwitcher />
+        </div>
         <div className="auth-visual-copy">
           <p className="auth-kicker">YOUR NEXT STORY STARTS HERE</p>
           <h2>Go a little further.</h2>

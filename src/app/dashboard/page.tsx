@@ -3,10 +3,20 @@
 import { auth, signOut } from "../../auth";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import Link from "next/link";
+import Image from "next/image";
+import { ArrowLeft, ArrowRight, Compass, LogOut } from "lucide-react";
+import ThemeSwitcher from "../components/theme-switcher";
 
 export default function DashboardPage() {
   return (
-    <Suspense fallback={<main style={{ maxWidth: "700px", margin: "70px auto", padding: "20px" }}>Loading...</main>}>
+    <Suspense
+      fallback={
+        <main className="dashboard-page">
+          <p className="dashboard-loading">Loading your space...</p>
+        </main>
+      }
+    >
       <Dashboard />
     </Suspense>
   );
@@ -20,47 +30,64 @@ async function Dashboard() {
   }
 
   return (
-    <main style={{ maxWidth: "700px", margin: "70px auto", padding: "20px" }}>
-      <h1>Welcome to TripWise!</h1>
+    <main className="dashboard-page">
+      <article className="dashboard-card">
+        <div className="dashboard-topbar">
+          <Link href="/" className="dashboard-home-link">
+            <ArrowLeft size={15} aria-hidden="true" />
+            Back to TripWise
+          </Link>
+          <ThemeSwitcher />
+        </div>
 
-      <p>You are successfully logged in.</p>
+        <div className="dashboard-brand-mark">
+          <Compass size={21} aria-hidden="true" />
+        </div>
+        <p className="dashboard-eyebrow">YOUR JOURNEY, YOUR WAY</p>
+        <h1>Welcome back, {session.user.name || "traveler"}.</h1>
+        <p>
+          You&apos;re all signed in. Your next little escape is waiting to be
+          planned.
+        </p>
 
-      <div style={{ marginTop: "25px" }}>
-        <p><strong>Name:</strong> {session.user.name}</p>
-        <p><strong>Email:</strong> {session.user.email}</p>
+        <div className="dashboard-user">
+          <div className="dashboard-avatar">
+            {session.user.image ? (
+              <Image
+                src={session.user.image}
+                alt=""
+                width={56}
+                height={56}
+                unoptimized
+              />
+            ) : (
+              (session.user.name?.[0] || session.user.email?.[0] || "T").toUpperCase()
+            )}
+          </div>
+          <div>
+            <p>Signed in as</p>
+            <strong>{session.user.email}</strong>
+          </div>
+        </div>
 
-        {session.user.image && (
-          <img
-            src={session.user.image}
-            alt="Profile"
-            width={80}
-            height={80}
-            style={{ borderRadius: "50%" }}
-          />
-        )}
-      </div>
-
-      <form
-        action={async () => {
-          "use server";
-          await signOut({ redirectTo: "/login" });
-        }}
-      >
-        <button
-          type="submit"
-          style={{
-            marginTop: "25px",
-            padding: "12px 25px",
-            background: "#dc2626",
-            color: "white",
-            border: "none",
-            borderRadius: "8px",
-            cursor: "pointer",
-          }}
-        >
-          Logout
-        </button>
-      </form>
+        <div className="dashboard-actions">
+          <Link href="/#planner" className="dashboard-plan-link">
+            Start planning
+            <ArrowRight size={15} aria-hidden="true" />
+          </Link>
+          <form
+            action={async () => {
+              "use server";
+              await signOut({ redirectTo: "/login" });
+            }}
+          >
+            <button type="submit" className="dashboard-logout">
+              <LogOut size={15} aria-hidden="true" />
+              Sign out
+            </button>
+          </form>
+        </div>
+      </article>
     </main>
   );
 }

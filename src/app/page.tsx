@@ -1,7 +1,9 @@
 
 "use client";
 
-import { useState,useEffect, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
+import Image from "next/image";
 import {
   Plane,
   MapPin,
@@ -11,15 +13,21 @@ import {
   Sparkles,
   ArrowRight,
   Compass,
-  Mountain,
-  Waves,
-  Camera,
   Clock3,
   Globe2,
-  ShieldCheck,
+  LoaderCircle,
   Menu,
   X,
 } from "lucide-react";
+import TravelFlipbook from "./components/travel-flipbook";
+import ThemeSwitcher from "./components/theme-switcher";
+import TripResults from "./components/trip-results";
+import {
+  tripGenerationRequestSchema,
+  tripItinerarySchema,
+  travelStyles,
+  type TripItinerary,
+} from "@/lib/trip-itinerary";
 
 const destinations = [
   {
@@ -52,71 +60,149 @@ const destinations = [
 ];
 
 export default function Home() {
-  const [currentYear, setCurrentYear] = useState<number | null>(null);
-
-useEffect(() => {
-  setCurrentYear(new Date().getFullYear());
-}, []);
   const [destination, setDestination] = useState("");
   const [budget, setBudget] = useState("20000");
   const [travelers, setTravelers] = useState("2");
   const [travelStyle, setTravelStyle] = useState("Adventure");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
+  const [dietaryPreferences, setDietaryPreferences] = useState("");
+  const [interests, setInterests] = useState("");
+  const [specialRequests, setSpecialRequests] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [message, setMessage] = useState("");
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [itinerary, setItinerary] = useState<TripItinerary | null>(null);
+  const resultsRef = useRef<HTMLDivElement>(null);
+  const [today, setToday] = useState("");
+
+  useEffect(() => {
+    if (itinerary) {
+      resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [itinerary]);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    void generateItinerary();
+  }
 
-    if (!destination.trim()) {
-      setMessage("Please enter your destination.");
+  async function generateItinerary() {
+    setMessage("");
+    const request = tripGenerationRequestSchema.safeParse({
+      destination,
+      budget,
+      travelers,
+      travelStyle,
+      startDate,
+      endDate,
+      dietaryPreferences,
+      interests,
+      specialRequests,
+    });
+
+    if (!request.success) {
+      setMessage(
+        request.error.issues[0]?.message ??
+          "Please check your trip details and try again."
+      );
       return;
     }
 
-    if (Number(budget) <= 0 || Number(travelers) <= 0) {
-      setMessage("Please enter a valid budget and traveler count.");
-      return;
-    }
+    setIsGenerating(true);
+    try {
+      const response = await fetch("/api/trips/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(request.data),
+      });
+      const data: unknown = await response.json().catch(() => null);
 
-    if (startDate && endDate && endDate < startDate) {
-      setMessage("Return date must be after the departure date.");
-      return;
-    }
+      if (!response.ok) {
+        const errorMessage =
+          typeof data === "object" &&
+          data !== null &&
+          "error" in data &&
+          typeof data.error === "object" &&
+          data.error !== null &&
+          "message" in data.error &&
+          typeof data.error.message === "string"
+            ? data.error.message
+            : "Trip generation failed. Please try again.";
+        setMessage(errorMessage);
+        return;
+      }
 
-    setMessage(
-      `Your ${destination} trip request is ready! AI generation will be added in a later phase.`
-    );
+      const itineraryResponse =
+        typeof data === "object" && data !== null && "itinerary" in data
+          ? tripItinerarySchema.safeParse(data.itinerary)
+          : null;
+
+      if (!itineraryResponse || !itineraryResponse.success) {
+        setMessage(
+          "The itinerary could not be verified. Please try generating it again."
+        );
+        return;
+      }
+
+      setItinerary(itineraryResponse.data);
+    } catch {
+      setMessage("Unable to reach the trip-planning service. Please try again.");
+    } finally {
+      setIsGenerating(false);
+    }
   }
 
   return (
     <main>
       {/* NAVBAR */}
       <header className="navbar">
-        <a href="/" className="brand">
+        <Link href="/" className="brand">
           <span className="brand-icon">
             <Plane size={23} />
           </span>
-          <span>Trip<span className="brand-highlight">Wise</span></span>
-        </a>
+          <span>
+            Trip<span className="brand-highlight">Wise</span>
+          </span>
+        </Link>
 
-        <nav className={menuOpen ? "nav-links mobile-open" : "nav-links"}>
-          <a href="#home" onClick={() => setMenuOpen(false)}>Home</a>
-          <a href="#destinations" onClick={() => setMenuOpen(false)}>Destinations</a>
-          <a href="#features" onClick={() => setMenuOpen(false)}>Features</a>
+        <nav
+          className={menuOpen ? "nav-links mobile-open" : "nav-links"}
+          aria-label="Main navigation"
+          id="main-navigation"
+        >
+          <a href="#home" onClick={() => setMenuOpen(false)}>
+            Home
+          </a>
+          <a href="#field-notes" onClick={() => setMenuOpen(false)}>
+            Field notes
+          </a>
+          <a href="#destinations" onClick={() => setMenuOpen(false)}>
+            Destinations
+          </a>
+          <a href="#features" onClick={() => setMenuOpen(false)}>
+            Our approach
+          </a>
         </nav>
 
         <div className="nav-actions">
-          <a href="/login" className="login-link">Log in</a>
-          <a href="/register" className="nav-button">
-            Get Started <ArrowRight size={16} />
-          </a>
+          <Link href="/login" className="login-link">
+            Log in
+          </Link>
+          <Link href="/register" className="nav-button">
+            Start planning <ArrowRight size={16} />
+          </Link>
         </div>
 
+        <ThemeSwitcher />
+
         <button
+          type="button"
           className="menu-toggle"
           onClick={() => setMenuOpen(!menuOpen)}
-          aria-label="Toggle navigation"
+          aria-label={menuOpen ? "Close navigation" : "Open navigation"}
+          aria-expanded={menuOpen}
+          aria-controls="main-navigation"
         >
           {menuOpen ? <X /> : <Menu />}
         </button>
@@ -130,39 +216,38 @@ useEffect(() => {
         <div className="hero-content">
           <div className="hero-badge">
             <Sparkles size={15} />
-            YOUR PERSONAL AI TRAVEL COMPANION
+            A MORE THOUGHTFUL WAY TO TRAVEL
           </div>
 
           <h1>
-            Your next adventure,
+            Make room for
             <br />
-            <span>planned by AI.</span>
+            <span>somewhere new.</span>
           </h1>
 
           <p className="hero-description">
-            Tell us where you want to go and your budget.
-            We will help you create a personalized journey
-            filled with unforgettable experiences.
+            A slower morning. A road you have never taken. A trip that feels
+            like yours from the very first idea.
           </p>
 
           <div className="hero-buttons">
             <a href="#planner" className="primary-button">
-              Plan My Trip <ArrowRight size={18} />
+              Begin your journey <ArrowRight size={18} />
             </a>
             <a href="#destinations" className="secondary-button">
-              Explore Destinations
+              Find a little inspiration
             </a>
           </div>
 
           <div className="hero-trust">
             <div className="trust-item">
-              <Globe2 size={17} /> Explore anywhere
+              <Globe2 size={17} /> Made for your pace
             </div>
             <div className="trust-item">
-              <Wallet size={17} /> Budget friendly
+              <Wallet size={17} /> Thoughtful budgets
             </div>
             <div className="trust-item">
-              <Sparkles size={17} /> AI powered
+              <Sparkles size={17} /> A little help from AI
             </div>
           </div>
         </div>
@@ -172,50 +257,67 @@ useEffect(() => {
             <div className="visual-overlay" />
             <div className="image-caption">
               <span className="image-location">
-                <MapPin size={15} /> Discover the world
+                <MapPin size={15} /> YOUR NEXT CHAPTER
               </span>
-              <h2>Adventure is calling.</h2>
+              <h2>Take the scenic route.</h2>
             </div>
           </div>
 
           <div className="floating-card floating-top">
-            <span className="floating-icon purple">
+            <span className="floating-icon lavender">
               <Sparkles size={19} />
             </span>
             <div>
-              <strong>Smart Planning</strong>
-              <small>Powered by AI</small>
+              <strong>A plan that feels personal</strong>
+              <small>Thoughtfully put together</small>
             </div>
           </div>
 
           <div className="floating-card floating-bottom">
-            <span className="floating-icon green">
+            <span className="floating-icon sage">
               <Wallet size={19} />
             </span>
             <div>
-              <strong>Stay on budget</strong>
-              <small>Your money, your journey</small>
+              <strong>Room for what matters</strong>
+              <small>Built around your budget</small>
+            </div>
+          </div>
+
+          <div className="floating-card floating-note">
+            <span className="floating-icon terracotta">
+              <Compass size={18} />
+            </span>
+            <div>
+              <small>A NOTE TO YOURSELF</small>
+              <strong>Leave room to wander</strong>
             </div>
           </div>
         </div>
       </section>
 
+      <TravelFlipbook />
+
       {/* TRIP PLANNER */}
       <section className="planner-section" id="planner">
         <div className="section-heading">
-          <span className="eyebrow">START YOUR JOURNEY</span>
-          <h2>Where do you want to go?</h2>
-          <p>Customize your trip and let your adventure begin.</p>
+          <span className="eyebrow">A PLAN THAT FEELS LIKE YOURS</span>
+          <h2>Where is on your mind?</h2>
+          <p>
+            Share a few details. We&apos;ll help you shape the days around them.
+          </p>
         </div>
 
         <form className="planner-card" onSubmit={handleSubmit}>
           <div className="planner-grid">
             <div className="form-field destination-field">
-              <label><MapPin size={17} /> Destination</label>
+              <label htmlFor="trip-destination"><MapPin size={17} /> Destination</label>
               <input
+                id="trip-destination"
                 type="text"
                 placeholder="e.g. Goa, Bali, Manali"
                 value={destination}
+                maxLength={100}
+                required
                 onChange={(e) => {
                   setDestination(e.target.value);
                   setMessage("");
@@ -224,92 +326,208 @@ useEffect(() => {
             </div>
 
             <div className="form-field">
-              <label><Wallet size={17} /> Total Budget (INR)</label>
+              <label htmlFor="trip-budget"><Wallet size={17} /> Total group budget (INR)</label>
               <input
+                id="trip-budget"
                 type="number"
                 min="1"
+                max="100000000"
                 placeholder="20000"
                 value={budget}
-                onChange={(e) => setBudget(e.target.value)}
+                required
+                onChange={(e) => {
+                  setBudget(e.target.value);
+                  setMessage("");
+                }}
               />
+              <small className="field-hint">For everyone travelling, not per person.</small>
             </div>
 
             <div className="form-field">
-              <label><Users size={17} /> Travelers</label>
+              <label htmlFor="trip-travelers"><Users size={17} /> Travelers</label>
               <select
+                id="trip-travelers"
                 value={travelers}
-                onChange={(e) => setTravelers(e.target.value)}
+                onChange={(e) => {
+                  setTravelers(e.target.value);
+                  setMessage("");
+                }}
               >
-                <option value="1">1 Person</option>
-                <option value="2">2 People</option>
-                <option value="3">3 People</option>
-                <option value="4">4 People</option>
-                <option value="5">5 People</option>
-                <option value="6">6+ People</option>
+                {Array.from({ length: 12 }, (_, index) => index + 1).map(
+                  (count) => (
+                    <option value={count} key={count}>
+                      {count} {count === 1 ? "Person" : "People"}
+                    </option>
+                  )
+                )}
               </select>
             </div>
 
             <div className="form-field">
-              <label><Compass size={17} /> Travel Style</label>
+              <label htmlFor="trip-style"><Compass size={17} /> Travel style</label>
               <select
+                id="trip-style"
                 value={travelStyle}
-                onChange={(e) => setTravelStyle(e.target.value)}
+                onChange={(e) => {
+                  setTravelStyle(e.target.value);
+                  setMessage("");
+                }}
               >
-                <option>Adventure</option>
-                <option>Relaxation</option>
-                <option>Luxury</option>
-                <option>Budget</option>
-                <option>Family</option>
-                <option>Romantic</option>
-                <option>Culture & History</option>
+                {travelStyles.map((style) => (
+                  <option key={style}>{style}</option>
+                ))}
               </select>
             </div>
 
             <div className="form-field">
-              <label><CalendarDays size={17} /> Start Date</label>
+              <label htmlFor="trip-start-date"><CalendarDays size={17} /> Start date</label>
               <input
+                id="trip-start-date"
                 type="date"
+                min={today || undefined}
                 value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
+                required
+                onFocus={() => {
+                  setToday((current) => current || new Date().toISOString().slice(0, 10));
+                }}
+                onChange={(e) => {
+                  setStartDate(e.target.value);
+                  setMessage("");
+                }}
               />
             </div>
 
             <div className="form-field">
-              <label><CalendarDays size={17} /> End Date</label>
+              <label htmlFor="trip-end-date"><CalendarDays size={17} /> End date</label>
               <input
+                id="trip-end-date"
                 type="date"
-                min={startDate || undefined}
+                min={startDate || today || undefined}
                 value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
+                required
+                onFocus={() => {
+                  setToday((current) => current || new Date().toISOString().slice(0, 10));
+                }}
+                onChange={(e) => {
+                  setEndDate(e.target.value);
+                  setMessage("");
+                }}
               />
             </div>
           </div>
 
-          <button type="submit" className="generate-button">
-            <Sparkles size={19} />
-            Create My Trip
-            <ArrowRight size={18} />
+          <details className="planner-preferences">
+            <summary>Make it more personal <span>Optional preferences</span></summary>
+            <div className="planner-preferences-grid">
+              <div className="form-field">
+                <label htmlFor="trip-dietary">Dietary preferences</label>
+                <input
+                  id="trip-dietary"
+                  type="text"
+                  maxLength={300}
+                  placeholder="e.g. vegetarian, vegan, allergies"
+                  value={dietaryPreferences}
+                  onChange={(event) => {
+                    setDietaryPreferences(event.target.value);
+                    setMessage("");
+                  }}
+                />
+              </div>
+              <div className="form-field">
+                <label htmlFor="trip-interests">Interests</label>
+                <input
+                  id="trip-interests"
+                  type="text"
+                  maxLength={500}
+                  placeholder="e.g. beaches, museums, local food"
+                  value={interests}
+                  onChange={(event) => {
+                    setInterests(event.target.value);
+                    setMessage("");
+                  }}
+                />
+              </div>
+              <div className="form-field planner-special-requests">
+                <label htmlFor="trip-special-requests">Special requests</label>
+                <textarea
+                  id="trip-special-requests"
+                  rows={3}
+                  maxLength={500}
+                  placeholder="Anything else to keep in mind?"
+                  value={specialRequests}
+                  onChange={(event) => {
+                    setSpecialRequests(event.target.value);
+                    setMessage("");
+                  }}
+                />
+              </div>
+            </div>
+          </details>
+
+          <button type="submit" className="generate-button" disabled={isGenerating}>
+            {isGenerating ? (
+              <LoaderCircle className="trip-spinner" size={19} aria-hidden="true" />
+            ) : (
+              <Sparkles size={19} aria-hidden="true" />
+            )}
+            {isGenerating ? "Planning your trip..." : "Generate my itinerary"}
+            {!isGenerating && <ArrowRight size={18} aria-hidden="true" />}
           </button>
 
           {message && (
-            <p className="form-message" role="status">{message}</p>
+            <p className="form-message form-message-error" role="alert">
+              {message}
+            </p>
           )}
         </form>
+
+        <div ref={resultsRef} className="trip-results-anchor">
+          {isGenerating && (
+            <div className="trip-loading-state" role="status" aria-live="polite">
+              <LoaderCircle className="trip-spinner" size={24} aria-hidden="true" />
+              <div>
+                <strong>Gathering ideas for your journey...</strong>
+                <span>Building a day-by-day plan around your dates and budget.</span>
+              </div>
+            </div>
+          )}
+          {itinerary ? (
+            <TripResults
+              itinerary={itinerary}
+              isRegenerating={isGenerating}
+              onRegenerate={() => void generateItinerary()}
+            />
+          ) : !isGenerating ? (
+            <div className="trip-empty-state">
+              <span><Compass size={22} aria-hidden="true" /></span>
+              <strong>Your itinerary will take shape here</strong>
+              <p>
+                Add your destination, dates, and budget. TripWise will create a
+                thoughtful plan for each day.
+              </p>
+            </div>
+          ) : null}
+        </div>
       </section>
 
       {/* DESTINATIONS */}
       <section className="destinations-section" id="destinations">
         <div className="section-heading">
-          <span className="eyebrow">GET INSPIRED</span>
-          <h2>Popular destinations</h2>
-          <p>Find inspiration for your next unforgettable journey.</p>
+          <span className="eyebrow">PLACES TO DREAM ABOUT</span>
+          <h2>A few lovely places to begin</h2>
+          <p>Each one has its own rhythm. Which one feels like yours?</p>
         </div>
 
         <div className="destination-grid">
           {destinations.map((place) => (
             <article className="destination-card" key={place.name}>
               <div className="destination-image">
-                <img src={place.image} alt={place.name} />
+                <Image
+                  src={place.image}
+                  alt={`${place.name} landscape`}
+                  fill
+                  sizes="(max-width: 650px) 90vw, (max-width: 1000px) 30vw, 350px"
+                />
                 <span className="destination-tag">{place.tag}</span>
               </div>
 
@@ -338,49 +556,49 @@ useEffect(() => {
       {/* FEATURES */}
       <section className="features-section" id="features">
         <div className="section-heading">
-          <span className="eyebrow">WHY TRIPWISE?</span>
-          <h2>Travel planning, simplified.</h2>
-          <p>Everything you need to organize your next adventure.</p>
+          <span className="eyebrow">LESS NOISE, MORE WONDER</span>
+          <h2>Good trips start with a little breathing room.</h2>
+          <p>Helpful details, gathered in one place. The rest is yours to discover.</p>
         </div>
 
         <div className="features-grid">
           <div className="feature-card">
             <span className="feature-icon"><Sparkles /></span>
-            <h3>AI Trip Planner</h3>
-            <p>Get personalized day-by-day itineraries based on your interests and budget.</p>
+            <h3>A plan shaped around you</h3>
+            <p>Start with your interests and budget, then make the journey your own.</p>
           </div>
 
           <div className="feature-card">
             <span className="feature-icon"><MapPin /></span>
-            <h3>Explore Places</h3>
-            <p>Discover attractions, restaurants and exciting destinations on a map.</p>
+            <h3>Room to explore</h3>
+            <p>Find thoughtful suggestions for the places, food, and moments along the way.</p>
           </div>
 
           <div className="feature-card">
             <span className="feature-icon"><Wallet /></span>
-            <h3>Budget Management</h3>
-            <p>Organize your estimated travel expenses and keep track of your budget.</p>
+            <h3>Spend with intention</h3>
+            <p>Keep an eye on the details without losing sight of what makes a trip special.</p>
           </div>
 
           <div className="feature-card">
             <span className="feature-icon"><CalendarDays /></span>
-            <h3>Day-wise Itinerary</h3>
-            <p>Organize activities and experiences into a simple daily travel schedule.</p>
+            <h3>Days with a gentle rhythm</h3>
+            <p>Bring ideas together into a flexible itinerary, with space for the unexpected.</p>
           </div>
         </div>
       </section>
 
       {/* FOOTER */}
       <footer className="footer">
-        <a href="/" className="brand">
+        <Link href="/" className="brand">
           <span className="brand-icon"><Plane size={21} /></span>
-          <span>Trip<span className="brand-highlight">Wise</span></span>
-        </a>
+          <span>
+            Trip<span className="brand-highlight">Wise</span>
+          </span>
+        </Link>
 
-        <p>Explore more. Worry less. Travel better.</p>
-        <span className="copyright">
-          © {currentYear ?? "2026"} TripWise. Built for explorers.
-        </span>
+        <p>Find your pace. Follow your curiosity.</p>
+        <span className="copyright">TripWise. Built for explorers.</span>
       </footer>
     </main>
   );

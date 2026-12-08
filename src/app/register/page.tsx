@@ -4,6 +4,7 @@ import { useState, FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, Compass } from "lucide-react";
+import ThemeSwitcher from "../components/theme-switcher";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -56,12 +57,15 @@ export default function RegisterPage() {
   return (
     <main className="auth-page">
       <section className="auth-visual" aria-label="Travel inspiration">
-        <Link className="auth-brand" href="/">
-          <span className="auth-brand-icon">
-            <Compass size={21} />
-          </span>
-          <span>TripWise</span>
-        </Link>
+        <div className="auth-visual-top">
+          <Link className="auth-brand" href="/">
+            <span className="auth-brand-icon">
+              <Compass size={21} />
+            </span>
+            <span>TripWise</span>
+          </Link>
+          <ThemeSwitcher />
+        </div>
         <div className="auth-visual-copy">
           <p className="auth-kicker">MAKE ROOM FOR WONDER</p>
           <h2>
