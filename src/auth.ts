@@ -1,28 +1,19 @@
 
 import NextAuth from "next-auth";
-import Google from "next-auth/providers/google";
 import Credentials from "next-auth/providers/credentials";
-import { MongoDBAdapter } from "@auth/mongodb-adapter";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 
-// import clientPromise from "@/lib/mongodb-client";
-import clientPromise from "./lib/mongodb-client";
+import getMongoClient from "./lib/mongodb-client";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   trustHost: true,
-
-  adapter: MongoDBAdapter(clientPromise, {
-    databaseName: "tripwise",
-  }),
 
   session: {
     strategy: "jwt",
   },
 
   providers: [
-    Google,
-
     Credentials({
       name: "Email and Password",
 
@@ -51,7 +42,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
         const { email, password } = parsed.data;
 
-        const client = await clientPromise;
+        const client = await getMongoClient();
         const db = client.db("tripwise");
 
         const user = await db.collection("users").findOne({

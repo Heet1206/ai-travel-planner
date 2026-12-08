@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, FormEvent } from "react";
@@ -6,6 +5,7 @@ import { signIn } from "next-auth/react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
+import { ArrowLeft, Compass } from "lucide-react";
 
 function LoginForm() {
   const router = useRouter();
@@ -23,7 +23,7 @@ function LoginForm() {
 
     try {
       const result = await signIn("credentials", {
-        email,
+        email: email.trim().toLowerCase(),
         password,
         redirect: false,
         redirectTo: "/dashboard",
@@ -43,75 +43,96 @@ function LoginForm() {
     }
   }
 
-  async function handleGoogleLogin() {
-    setLoading(true);
-    setMessage("");
-
-    try {
-      await signIn("google", {
-        redirectTo: "/dashboard",
-      });
-    } catch {
-      setMessage("Google login failed. Please try again.");
-      setLoading(false);
-    }
-  }
-
   return (
-    <main style={{ maxWidth: "420px", margin: "70px auto", padding: "20px" }}>
-      <h1>Welcome to TripWise</h1>
-      <p>Login to continue planning your trips.</p>
-
-      {searchParams.get("registered") === "true" && (
-        <p style={{ color: "green" }}>
-          Account created successfully. Please log in.
+    <main className="auth-page">
+      <section className="auth-visual" aria-label="Travel inspiration">
+        <Link className="auth-brand" href="/">
+          <span className="auth-brand-icon">
+            <Compass size={21} />
+          </span>
+          <span>TripWise</span>
+        </Link>
+        <div className="auth-visual-copy">
+          <p className="auth-kicker">YOUR NEXT STORY STARTS HERE</p>
+          <h2>Go a little further.</h2>
+          <p>
+            Thoughtful trip planning, made for wherever curiosity takes you.
+          </p>
+        </div>
+        <p className="auth-visual-caption">
+          Find your way to somewhere unforgettable.
         </p>
-      )}
+      </section>
 
-      <button
-        type="button"
-        onClick={handleGoogleLogin}
-        disabled={loading}
-        style={googleButtonStyle}
-      >
-        Continue with Google
-      </button>
+      <section className="auth-content">
+        <div className="auth-form-wrap">
+          <Link className="auth-back" href="/">
+            <ArrowLeft size={17} aria-hidden="true" />
+            <span>Back to home</span>
+          </Link>
 
-      <p style={{ textAlign: "center" }}>OR</p>
+          <div className="auth-heading">
+            <p className="auth-kicker">WELCOME BACK</p>
+            <h1>Sign in to TripWise</h1>
+            <p>Pick up where your next adventure begins.</p>
+          </div>
 
-      <form onSubmit={handleLogin}>
-        <label htmlFor="email">Email address</label>
-        <input
-          id="email"
-          type="email"
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-          placeholder="Enter your email"
-          required
-          style={inputStyle}
-        />
+          {searchParams.get("registered") === "true" && (
+            <p className="auth-message auth-message-success" role="status">
+              Account created successfully. Please sign in.
+            </p>
+          )}
 
-        <label htmlFor="password">Password</label>
-        <input
-          id="password"
-          type="password"
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          placeholder="Enter your password"
-          required
-          style={inputStyle}
-        />
+          <form onSubmit={handleLogin} className="auth-form">
+            <div className="auth-field">
+              <label className="auth-label" htmlFor="email">
+                Email address
+              </label>
+              <input
+                className="auth-input"
+                id="email"
+                type="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                placeholder="you@example.com"
+                autoComplete="email"
+                required
+              />
+            </div>
 
-        {message && <p role="alert" style={{ color: "red" }}>{message}</p>}
+            <div className="auth-field">
+              <label className="auth-label" htmlFor="password">
+                Password
+              </label>
+              <input
+                className="auth-input"
+                id="password"
+                type="password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder="Enter your password"
+                autoComplete="current-password"
+                minLength={8}
+                required
+              />
+            </div>
 
-        <button type="submit" disabled={loading} style={buttonStyle}>
-          {loading ? "Please wait..." : "Login"}
-        </button>
-      </form>
+            {message && (
+              <p className="auth-message auth-message-error" role="alert">
+                {message}
+              </p>
+            )}
 
-      <p>
-        Don't have an account? <Link href="/register">Register</Link>
-      </p>
+            <button type="submit" disabled={loading} className="auth-submit">
+              {loading ? "Signing in..." : "Sign in"}
+            </button>
+          </form>
+
+          <p className="auth-switch">
+            New to TripWise? <Link href="/register">Create an account</Link>
+          </p>
+        </div>
+      </section>
     </main>
   );
 }
@@ -123,30 +144,3 @@ export default function LoginPage() {
     </Suspense>
   );
 }
-
-const inputStyle = {
-  display: "block",
-  width: "100%",
-  padding: "12px",
-  margin: "8px 0 18px",
-  border: "1px solid #ccc",
-  borderRadius: "8px",
-};
-
-const buttonStyle = {
-  width: "100%",
-  padding: "13px",
-  border: "none",
-  borderRadius: "8px",
-  cursor: "pointer",
-  background: "#2563eb",
-  color: "#ffffff",
-  fontWeight: "bold" as const,
-};
-
-const googleButtonStyle = {
-  ...buttonStyle,
-  background: "#ffffff",
-  color: "#222222",
-  border: "1px solid #cccccc",
-};

@@ -2,10 +2,17 @@
 // import { auth, signOut } from "@/auth";
 import { auth, signOut } from "../../auth";
 import { redirect } from "next/navigation";
+import { Suspense } from "react";
 
-export const instant = false;
+export default function DashboardPage() {
+  return (
+    <Suspense fallback={<main style={{ maxWidth: "700px", margin: "70px auto", padding: "20px" }}>Loading...</main>}>
+      <Dashboard />
+    </Suspense>
+  );
+}
 
-export default async function DashboardPage() {
+async function Dashboard() {
   const session = await auth();
 
   if (!session?.user) {

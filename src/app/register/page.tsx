@@ -1,9 +1,9 @@
-
 "use client";
 
 import { useState, FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { ArrowLeft, Compass } from "lucide-react";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -31,13 +31,17 @@ export default function RegisterPage() {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ name, email, password }),
+        body: JSON.stringify({
+          name: name.trim(),
+          email: email.trim().toLowerCase(),
+          password,
+        }),
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => null);
 
       if (!response.ok) {
-        setMessage(data.message || "Registration failed.");
+        setMessage(data?.message || "Registration failed. Please try again.");
         return;
       }
 
@@ -50,78 +54,113 @@ export default function RegisterPage() {
   }
 
   return (
-    <main style={{ maxWidth: "420px", margin: "70px auto", padding: "20px" }}>
-      <h1>Create your TripWise account</h1>
-      <p>Start planning your next adventure.</p>
+    <main className="auth-page">
+      <section className="auth-visual" aria-label="Travel inspiration">
+        <Link className="auth-brand" href="/">
+          <span className="auth-brand-icon">
+            <Compass size={21} />
+          </span>
+          <span>TripWise</span>
+        </Link>
+        <div className="auth-visual-copy">
+          <p className="auth-kicker">MAKE ROOM FOR WONDER</p>
+          <h2>
+            More world.
+            <br />
+            Less planning.
+          </h2>
+          <p>
+            Build a journey that feels like yours, from the first idea to the
+            final stop.
+          </p>
+        </div>
+        <p className="auth-visual-caption">
+          Your next favorite place is out there.
+        </p>
+      </section>
 
-      <form onSubmit={handleRegister}>
-        <label htmlFor="name">Full name</label>
-        <input
-          id="name"
-          type="text"
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          placeholder="Enter your full name"
-          required
-          minLength={2}
-          maxLength={60}
-          style={inputStyle}
-        />
+      <section className="auth-content">
+        <div className="auth-form-wrap">
+          <Link className="auth-back" href="/">
+            <ArrowLeft size={17} aria-hidden="true" />
+            <span>Back to home</span>
+          </Link>
 
-        <label htmlFor="email">Email address</label>
-        <input
-          id="email"
-          type="email"
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-          placeholder="Enter your email"
-          required
-          style={inputStyle}
-        />
+          <div className="auth-heading">
+            <p className="auth-kicker">START YOUR JOURNEY</p>
+            <h1>Create your account</h1>
+            <p>A few details, then the world is yours to plan.</p>
+          </div>
 
-        <label htmlFor="password">Password</label>
-        <input
-          id="password"
-          type="password"
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          placeholder="Minimum 8 characters"
-          required
-          minLength={8}
-          maxLength={72}
-          style={inputStyle}
-        />
+          <form onSubmit={handleRegister} className="auth-form">
+            <div className="auth-field">
+              <label className="auth-label" htmlFor="name">
+                Full name
+              </label>
+              <input
+                className="auth-input"
+                id="name"
+                type="text"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                placeholder="Your name"
+                autoComplete="name"
+                required
+                minLength={2}
+                maxLength={60}
+              />
+            </div>
 
-        {message && <p role="alert" style={{ color: "red" }}>{message}</p>}
+            <div className="auth-field">
+              <label className="auth-label" htmlFor="email">
+                Email address
+              </label>
+              <input
+                className="auth-input"
+                id="email"
+                type="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                placeholder="you@example.com"
+                autoComplete="email"
+                required
+              />
+            </div>
 
-        <button type="submit" disabled={loading} style={buttonStyle}>
-          {loading ? "Creating account..." : "Create account"}
-        </button>
-      </form>
+            <div className="auth-field">
+              <label className="auth-label" htmlFor="password">
+                Password
+              </label>
+              <input
+                className="auth-input"
+                id="password"
+                type="password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder="At least 8 characters"
+                autoComplete="new-password"
+                required
+                minLength={8}
+                maxLength={72}
+              />
+            </div>
 
-      <p>
-        Already have an account? <Link href="/login">Login</Link>
-      </p>
+            {message && (
+              <p className="auth-message auth-message-error" role="alert">
+                {message}
+              </p>
+            )}
+
+            <button type="submit" disabled={loading} className="auth-submit">
+              {loading ? "Creating account..." : "Create account"}
+            </button>
+          </form>
+
+          <p className="auth-switch">
+            Already have an account? <Link href="/login">Sign in</Link>
+          </p>
+        </div>
+      </section>
     </main>
   );
 }
-
-const inputStyle = {
-  display: "block",
-  width: "100%",
-  padding: "12px",
-  margin: "8px 0 18px",
-  border: "1px solid #ccc",
-  borderRadius: "8px",
-};
-
-const buttonStyle = {
-  width: "100%",
-  padding: "13px",
-  border: "none",
-  borderRadius: "8px",
-  cursor: "pointer",
-  background: "#2563eb",
-  color: "#ffffff",
-  fontWeight: "bold" as const,
-};

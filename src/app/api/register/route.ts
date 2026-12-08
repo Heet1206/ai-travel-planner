@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 
-import clientPromise from "../../../lib/mongodb-client";
+import getMongoClient from "../../../lib/mongodb-client";
 
 const registerSchema = z.object({
   name: z.string().trim().min(2).max(60),
@@ -30,7 +30,7 @@ export async function POST(request: NextRequest) {
     const { name, email, password } = parsed.data;
     const normalizedEmail = email.toLowerCase();
 
-    const client = await clientPromise;
+    const client = await getMongoClient();
     const db = client.db("tripwise");
     const users = db.collection("users");
 
