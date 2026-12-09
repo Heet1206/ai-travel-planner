@@ -1,15 +1,15 @@
+
 "use client";
 
 import { useState, FormEvent } from "react";
 import { signIn } from "next-auth/react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { ArrowLeft, Compass } from "lucide-react";
 import ThemeSwitcher from "../components/theme-switcher";
 
 function LoginForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
 
   const [email, setEmail] = useState("");
@@ -19,25 +19,20 @@ function LoginForm() {
 
   async function handleLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+
+    if (loading) return;
+
     setLoading(true);
     setMessage("");
 
     try {
-      const result = await signIn("credentials", {
+      await signIn("credentials", {
         email: email.trim().toLowerCase(),
         password,
-        redirect: false,
-        redirectTo: "/dashboard",
+        redirectTo: "/",
       });
-
-      if (!result || result.error) {
-        setMessage("Invalid email or password.");
-        return;
-      }
-
-      router.push(result.url || "/dashboard");
-      router.refresh();
-    } catch {
+    } catch (error) {
+      console.error("Login error:", error);
       setMessage("Login failed. Please try again.");
     } finally {
       setLoading(false);
@@ -54,8 +49,10 @@ function LoginForm() {
             </span>
             <span>TripWise</span>
           </Link>
+
           <ThemeSwitcher />
         </div>
+
         <div className="auth-visual-copy">
           <p className="auth-kicker">YOUR NEXT STORY STARTS HERE</p>
           <h2>Go a little further.</h2>
@@ -63,6 +60,7 @@ function LoginForm() {
             Thoughtful trip planning, made for wherever curiosity takes you.
           </p>
         </div>
+
         <p className="auth-visual-caption">
           Find your way to somewhere unforgettable.
         </p>
@@ -87,11 +85,23 @@ function LoginForm() {
             </p>
           )}
 
+          {message && (
+            <p className="auth-message auth-message-error" role="alert">
+              {message}
+            </p>
+          )}
+          {searchParams.get("error") === "CredentialsSignin" && (
+            <p className="auth-message auth-message-error" role="alert">
+              Invalid email or password.
+            </p>
+          )}
+
           <form onSubmit={handleLogin} className="auth-form">
             <div className="auth-field">
               <label className="auth-label" htmlFor="email">
                 Email address
               </label>
+
               <input
                 className="auth-input"
                 id="email"
@@ -108,6 +118,7 @@ function LoginForm() {
               <label className="auth-label" htmlFor="password">
                 Password
               </label>
+
               <input
                 className="auth-input"
                 id="password"
@@ -121,19 +132,18 @@ function LoginForm() {
               />
             </div>
 
-            {message && (
-              <p className="auth-message auth-message-error" role="alert">
-                {message}
-              </p>
-            )}
-
-            <button type="submit" disabled={loading} className="auth-submit">
+            <button
+              type="submit"
+              disabled={loading}
+              className="auth-submit"
+            >
               {loading ? "Signing in..." : "Sign in"}
             </button>
           </form>
 
           <p className="auth-switch">
-            New to TripWise? <Link href="/register">Create an account</Link>
+            New to TripWise?{" "}
+            <Link href="/register">Create an account</Link>
           </p>
         </div>
       </section>

@@ -3,6 +3,7 @@ import {
   GeminiConfigurationError,
   InvalidItineraryError,
 } from "@/lib/gemini-trip-generator";
+import { auth } from "@/auth";
 import { classifyGeminiFailure } from "@/lib/gemini-errors";
 import { tripGenerationRequestSchema } from "@/lib/trip-itinerary";
 
@@ -104,6 +105,15 @@ function errorResponse(message: string, status: number, code: string) {
 }
 
 export async function POST(request: Request) {
+  const session = await auth();
+  if (!session?.user) {
+    return errorResponse(
+      "Please sign in before generating a trip.",
+      401,
+      "AUTHENTICATION_REQUIRED"
+    );
+  }
+
   const bodyResult = await readJsonBody(request);
   if (bodyResult.kind === "too-large") {
     return errorResponse(

@@ -14,7 +14,7 @@ itineraries.
   attractions, transport suggestions, and practical tips.
 - Browse the ten-page travel journal and switch between Meadow, Ocean, Sunset,
   and Midnight themes.
-- Register, sign in, and access the protected dashboard.
+- Register, sign in, and view your profile. Trip generation requires an account.
 
 Generated suggestions and costs are estimates, not live travel information.
 Verify prices, addresses, opening hours, safety guidance, and availability

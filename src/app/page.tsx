@@ -19,6 +19,8 @@ import {
   Menu,
   X,
 } from "lucide-react";
+import { useSession } from "next-auth/react";
+import AccountNav from "./components/account-nav";
 import TravelFlipbook from "./components/travel-flipbook";
 import ThemeSwitcher from "./components/theme-switcher";
 import TripResults from "./components/trip-results";
@@ -60,6 +62,7 @@ const destinations = [
 ];
 
 export default function Home() {
+  const { status: sessionStatus } = useSession();
   const [destination, setDestination] = useState("");
   const [budget, setBudget] = useState("20000");
   const [travelers, setTravelers] = useState("2");
@@ -89,6 +92,11 @@ export default function Home() {
 
   async function generateItinerary() {
     setMessage("");
+    if (sessionStatus !== "authenticated") {
+      setMessage("Please log in before generating a trip.");
+      return;
+    }
+
     const request = tripGenerationRequestSchema.safeParse({
       destination,
       budget,
@@ -183,16 +191,8 @@ export default function Home() {
           <a href="#features" onClick={() => setMenuOpen(false)}>
             Our approach
           </a>
+          <AccountNav />
         </nav>
-
-        <div className="nav-actions">
-          <Link href="/login" className="login-link">
-            Log in
-          </Link>
-          <Link href="/register" className="nav-button">
-            Start planning <ArrowRight size={16} />
-          </Link>
-        </div>
 
         <ThemeSwitcher />
 

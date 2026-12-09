@@ -1,5 +1,6 @@
 
 import type { Metadata } from "next";
+import { SessionProvider } from "next-auth/react";
 import "./globals.css";
 import { ThemeProvider } from "./components/theme-provider";
 
@@ -17,7 +18,9 @@ export default function RootLayout({
   return (
     <html lang="en" data-scroll-behavior="smooth" data-theme="meadow">
       <body>
-        <ThemeProvider>{children}</ThemeProvider>
+        <SessionProvider>
+          <ThemeProvider>{children}</ThemeProvider>
+        </SessionProvider>
       </body>
     </html>
   );
