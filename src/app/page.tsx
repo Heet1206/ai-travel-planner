@@ -1,7 +1,13 @@
 
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+} from "react";
 import Link from "next/link";
 import Image from "next/image";
 import {
@@ -23,13 +29,64 @@ import { useSession } from "next-auth/react";
 import AccountNav from "./components/account-nav";
 import TravelFlipbook from "./components/travel-flipbook";
 import ThemeSwitcher from "./components/theme-switcher";
-import TripResults from "./components/trip-results";
+import TripResults, { type TripSaveFeedback } from "./components/trip-results";
 import {
   tripGenerationRequestSchema,
   tripItinerarySchema,
   travelStyles,
   type TripItinerary,
 } from "@/lib/trip-itinerary";
+
+const PENDING_ITINERARY_STORAGE_KEY = "tripwise-pending-itinerary";
+const pendingItineraryListeners = new Set<() => void>();
+let pendingItineraryCache: TripItinerary | null | undefined;
+
+function readPendingItineraryFromStorage(): TripItinerary | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(PENDING_ITINERARY_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = tripItinerarySchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+function getPendingItinerarySnapshot(): TripItinerary | null {
+  if (pendingItineraryCache === undefined) {
+    pendingItineraryCache = readPendingItineraryFromStorage();
+  }
+  return pendingItineraryCache;
+}
+
+function getPendingItineraryServerSnapshot(): TripItinerary | null {
+  return null;
+}
+
+function subscribePendingItinerary(listener: () => void) {
+  pendingItineraryListeners.add(listener);
+  return () => {
+    pendingItineraryListeners.delete(listener);
+  };
+}
+
+function setPendingItineraryStore(value: TripItinerary | null) {
+  pendingItineraryCache = value;
+  try {
+    if (value) {
+      window.sessionStorage.setItem(
+        PENDING_ITINERARY_STORAGE_KEY,
+        JSON.stringify(value)
+      );
+    } else {
+      window.sessionStorage.removeItem(PENDING_ITINERARY_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage errors in restricted environments
+  }
+  pendingItineraryListeners.forEach((listener) => listener());
+}
 
 const destinations = [
   {
@@ -74,16 +131,28 @@ export default function Home() {
   const [specialRequests, setSpecialRequests] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [message, setMessage] = useState("");
+  const [loginPromptHref, setLoginPromptHref] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [savedTripId, setSavedTripId] = useState<string | null>(null);
+  const [saveFeedback, setSaveFeedback] = useState<TripSaveFeedback | null>(null);
   const [itinerary, setItinerary] = useState<TripItinerary | null>(null);
+  const pendingItinerary = useSyncExternalStore(
+    subscribePendingItinerary,
+    getPendingItinerarySnapshot,
+    getPendingItineraryServerSnapshot
+  );
+  const activeItinerary =
+    itinerary ?? (sessionStatus === "authenticated" ? pendingItinerary : null);
   const resultsRef = useRef<HTMLDivElement>(null);
+  const saveLockRef = useRef(false);
   const [today, setToday] = useState("");
 
   useEffect(() => {
-    if (itinerary) {
+    if (activeItinerary) {
       resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
-  }, [itinerary]);
+  }, [activeItinerary]);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -92,8 +161,10 @@ export default function Home() {
 
   async function generateItinerary() {
     setMessage("");
+    setLoginPromptHref(null);
     if (sessionStatus !== "authenticated") {
       setMessage("Please log in before generating a trip.");
+      setLoginPromptHref("/login?callbackUrl=%2F%23planner");
       return;
     }
 
@@ -138,6 +209,9 @@ export default function Home() {
             ? data.error.message
             : "Trip generation failed. Please try again.";
         setMessage(errorMessage);
+        if (response.status === 401) {
+          setLoginPromptHref("/login?callbackUrl=%2F%23planner");
+        }
         return;
       }
 
@@ -154,10 +228,120 @@ export default function Home() {
       }
 
       setItinerary(itineraryResponse.data);
+      setPendingItineraryStore(null);
+      setSavedTripId(null);
+      setSaveFeedback(null);
     } catch {
       setMessage("Unable to reach the trip-planning service. Please try again.");
     } finally {
       setIsGenerating(false);
+    }
+  }
+
+  async function saveTrip() {
+    if (!activeItinerary || saveLockRef.current || isSaving || savedTripId) {
+      return;
+    }
+
+    if (sessionStatus !== "authenticated") {
+      setPendingItineraryStore(activeItinerary);
+      setSaveFeedback({
+        type: "error",
+        message:
+          "Please log in before saving this trip. We'll keep your itinerary ready when you return.",
+        loginHref: "/login?callbackUrl=%2F%23planner",
+      });
+      return;
+    }
+
+    saveLockRef.current = true;
+    setIsSaving(true);
+    setSaveFeedback(null);
+
+    try {
+      const response = await fetch("/api/trips", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          destination: activeItinerary.tripOverview.destination,
+          budget: activeItinerary.tripOverview.requestedBudget,
+          currency: activeItinerary.tripOverview.currency,
+          travelers: activeItinerary.tripOverview.travelers,
+          travelStyle: activeItinerary.tripOverview.travelStyle,
+          startDate: activeItinerary.tripOverview.startDate,
+          endDate: activeItinerary.tripOverview.endDate,
+          interests,
+          dietaryPreferences,
+          specialRequests,
+          itinerary: activeItinerary,
+        }),
+      });
+
+      const data: unknown = await response.json().catch(() => null);
+
+      if (response.status === 401) {
+        setPendingItineraryStore(activeItinerary);
+        setSaveFeedback({
+          type: "error",
+          message:
+            "Your session expired. Please log in to save this trip — your itinerary will stay preserved.",
+          loginHref: "/login?callbackUrl=%2F%23planner",
+        });
+        return;
+      }
+
+      if (!response.ok) {
+        const errorMessage =
+          typeof data === "object" &&
+          data !== null &&
+          "error" in data &&
+          typeof data.error === "object" &&
+          data.error !== null &&
+          "message" in data.error &&
+          typeof data.error.message === "string"
+            ? data.error.message
+            : "Could not save your trip. Please try again.";
+        setSaveFeedback({
+          type: "error",
+          message: errorMessage,
+        });
+        return;
+      }
+
+      const createdId =
+        typeof data === "object" &&
+        data !== null &&
+        "trip" in data &&
+        typeof data.trip === "object" &&
+        data.trip !== null &&
+        "id" in data.trip &&
+        typeof data.trip.id === "string"
+          ? data.trip.id
+          : null;
+
+      if (!createdId) {
+        setSaveFeedback({
+          type: "error",
+          message: "Trip could not be confirmed as saved. Please check My Trips.",
+        });
+        return;
+      }
+
+      setItinerary(activeItinerary);
+      setPendingItineraryStore(null);
+      setSavedTripId(createdId);
+      setSaveFeedback({
+        type: "success",
+        message: "Trip saved to your My Trips history.",
+      });
+    } catch {
+      setSaveFeedback({
+        type: "error",
+        message: "Unable to reach the server to save your trip. Please try again.",
+      });
+    } finally {
+      saveLockRef.current = false;
+      setIsSaving(false);
     }
   }
 
@@ -191,7 +375,7 @@ export default function Home() {
           <a href="#features" onClick={() => setMenuOpen(false)}>
             Our approach
           </a>
-          <AccountNav />
+          <AccountNav onNavigate={() => setMenuOpen(false)} />
         </nav>
 
         <ThemeSwitcher />
@@ -476,7 +660,12 @@ export default function Home() {
 
           {message && (
             <p className="form-message form-message-error" role="alert">
-              {message}
+              {message}{" "}
+              {loginPromptHref && (
+                <Link href={loginPromptHref} className="form-message-link">
+                  Log in
+                </Link>
+              )}
             </p>
           )}
         </form>
@@ -491,11 +680,15 @@ export default function Home() {
               </div>
             </div>
           )}
-          {itinerary ? (
+          {activeItinerary ? (
             <TripResults
-              itinerary={itinerary}
+              itinerary={activeItinerary}
               isRegenerating={isGenerating}
               onRegenerate={() => void generateItinerary()}
+              isSaving={isSaving}
+              savedTripId={savedTripId}
+              onSave={() => void saveTrip()}
+              saveFeedback={saveFeedback}
             />
           ) : !isGenerating ? (
             <div className="trip-empty-state">

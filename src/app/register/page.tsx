@@ -1,13 +1,16 @@
 "use client";
 
-import { useState, FormEvent } from "react";
-import { useRouter } from "next/navigation";
+import { useState, FormEvent, Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, Compass } from "lucide-react";
+import { getSafeCallbackUrl } from "@/lib/formatters";
 import ThemeSwitcher from "../components/theme-switcher";
 
-export default function RegisterPage() {
+function RegisterForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const callbackUrl = getSafeCallbackUrl(searchParams.get("callbackUrl"));
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -46,7 +49,11 @@ export default function RegisterPage() {
         return;
       }
 
-      router.push("/login?registered=true");
+      const loginHref =
+        callbackUrl !== "/"
+          ? `/login?registered=true&callbackUrl=${encodeURIComponent(callbackUrl)}`
+          : "/login?registered=true";
+      router.push(loginHref);
     } catch {
       setMessage("Unable to connect to the server. Please try again.");
     } finally {
@@ -161,10 +168,27 @@ export default function RegisterPage() {
           </form>
 
           <p className="auth-switch">
-            Already have an account? <Link href="/login">Sign in</Link>
+            Already have an account?{" "}
+            <Link
+              href={
+                callbackUrl !== "/"
+                  ? `/login?callbackUrl=${encodeURIComponent(callbackUrl)}`
+                  : "/login"
+              }
+            >
+              Sign in
+            </Link>
           </p>
         </div>
       </section>
     </main>
+  );
+}
+
+export default function RegisterPage() {
+  return (
+    <Suspense fallback={<p>Loading registration...</p>}>
+      <RegisterForm />
+    </Suspense>
   );
 }

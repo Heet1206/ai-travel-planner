@@ -1,19 +1,35 @@
+import Link from "next/link";
 import {
   ArrowUpRight,
+  BookmarkCheck,
+  BookmarkPlus,
   CalendarDays,
   Clock3,
+  LoaderCircle,
   MapPin,
   RefreshCw,
   Sparkles,
   Users,
   Wallet,
 } from "lucide-react";
+import { formatCurrency, formatDuration } from "@/lib/formatters";
 import type { TripItinerary } from "@/lib/trip-itinerary";
+
+export type TripSaveFeedback = {
+  type: "success" | "error";
+  message: string;
+  loginHref?: string;
+};
 
 type TripResultsProps = {
   itinerary: TripItinerary;
-  isRegenerating: boolean;
-  onRegenerate: () => void;
+  isRegenerating?: boolean;
+  onRegenerate?: () => void;
+  isSaving?: boolean;
+  savedTripId?: string | null;
+  onSave?: () => void;
+  saveFeedback?: TripSaveFeedback | null;
+  eyebrowLabel?: string;
 };
 
 const budgetLabels: Record<
@@ -25,26 +41,17 @@ const budgetLabels: Record<
   over_budget: "Over budget",
 };
 
-function formatCurrency(amount: number) {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 0,
-  }).format(amount);
-}
-
-function formatDuration(minutes: number) {
-  if (minutes < 60) return `${minutes} min`;
-  const hours = Math.floor(minutes / 60);
-  const remainingMinutes = minutes % 60;
-  return remainingMinutes ? `${hours} hr ${remainingMinutes} min` : `${hours} hr`;
-}
-
 export default function TripResults({
   itinerary,
-  isRegenerating,
+  isRegenerating = false,
   onRegenerate,
+  isSaving = false,
+  savedTripId = null,
+  onSave,
+  saveFeedback = null,
+  eyebrowLabel = "YOUR JOURNEY, SHAPED",
 }: TripResultsProps) {
+  const isSaved = Boolean(savedTripId);
   const { tripOverview, budgetBreakdown, days, travelRecommendations } =
     itinerary;
   const budgetCategories = [
@@ -72,25 +79,82 @@ export default function TripResults({
       <div className="trip-results-header">
         <div>
           <span className="eyebrow">
-            <Sparkles size={14} aria-hidden="true" /> YOUR JOURNEY, SHAPED
+            <Sparkles size={14} aria-hidden="true" /> {eyebrowLabel}
           </span>
           <h2 id="trip-results-title">{tripOverview.destination}, your way</h2>
           <p>{tripOverview.description}</p>
         </div>
-        <button
-          type="button"
-          className="trip-regenerate-button"
-          onClick={onRegenerate}
-          disabled={isRegenerating}
-        >
-          <RefreshCw
-            size={16}
-            className={isRegenerating ? "trip-spinner" : undefined}
-            aria-hidden="true"
-          />
-          {isRegenerating ? "Creating..." : "Regenerate"}
-        </button>
+
+        {(onSave || onRegenerate) && (
+          <div className="trip-results-actions">
+            {onSave && (
+              <button
+                type="button"
+                className={
+                  isSaved ? "trip-save-button is-saved" : "trip-save-button"
+                }
+                onClick={onSave}
+                disabled={isSaving || isSaved || isRegenerating}
+              >
+                {isSaving ? (
+                  <LoaderCircle
+                    size={16}
+                    className="trip-spinner"
+                    aria-hidden="true"
+                  />
+                ) : isSaved ? (
+                  <BookmarkCheck size={16} aria-hidden="true" />
+                ) : (
+                  <BookmarkPlus size={16} aria-hidden="true" />
+                )}
+                {isSaving
+                  ? "Saving..."
+                  : isSaved
+                    ? "Saved"
+                    : "Save Trip"}
+              </button>
+            )}
+
+            {onRegenerate && (
+              <button
+                type="button"
+                className="trip-regenerate-button"
+                onClick={onRegenerate}
+                disabled={isRegenerating || isSaving}
+              >
+                <RefreshCw
+                  size={16}
+                  className={isRegenerating ? "trip-spinner" : undefined}
+                  aria-hidden="true"
+                />
+                {isRegenerating ? "Creating..." : "Regenerate"}
+              </button>
+            )}
+          </div>
+        )}
       </div>
+
+      {saveFeedback && (
+        <div
+          className={`trip-save-banner ${
+            saveFeedback.type === "success" ? "is-success" : "is-error"
+          }`}
+          role={saveFeedback.type === "error" ? "alert" : "status"}
+        >
+          <span>{saveFeedback.message}</span>
+          <div className="trip-save-banner-links">
+            {saveFeedback.type === "success" && savedTripId && (
+              <>
+                <Link href={`/my-trips/${savedTripId}`}>View trip details</Link>
+                <Link href="/my-trips">My Trips</Link>
+              </>
+            )}
+            {saveFeedback.loginHref && (
+              <Link href={saveFeedback.loginHref}>Log in to save</Link>
+            )}
+          </div>
+        </div>
+      )}
 
       <div className="trip-overview-grid">
         <div className="trip-overview-item">

@@ -7,10 +7,12 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { ArrowLeft, Compass } from "lucide-react";
+import { getSafeCallbackUrl } from "@/lib/formatters";
 import ThemeSwitcher from "../components/theme-switcher";
 
 function LoginForm() {
   const searchParams = useSearchParams();
+  const callbackUrl = getSafeCallbackUrl(searchParams.get("callbackUrl"));
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -29,7 +31,7 @@ function LoginForm() {
       await signIn("credentials", {
         email: email.trim().toLowerCase(),
         password,
-        redirectTo: "/",
+        redirectTo: callbackUrl,
       });
     } catch (error) {
       console.error("Login error:", error);
@@ -143,7 +145,15 @@ function LoginForm() {
 
           <p className="auth-switch">
             New to TripWise?{" "}
-            <Link href="/register">Create an account</Link>
+            <Link
+              href={
+                callbackUrl !== "/"
+                  ? `/register?callbackUrl=${encodeURIComponent(callbackUrl)}`
+                  : "/register"
+              }
+            >
+              Create an account
+            </Link>
           </p>
         </div>
       </section>

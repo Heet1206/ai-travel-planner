@@ -1,9 +1,19 @@
-import { auth } from "../../auth";
-import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowLeft, Compass, UserRound } from "lucide-react";
+import { redirect } from "next/navigation";
+import {
+  ArrowLeft,
+  ArrowRight,
+  CalendarDays,
+  Compass,
+  MapPin,
+  UserRound,
+} from "lucide-react";
+import { getAuthenticatedUser } from "@/lib/auth-user";
+import { formatCurrency, formatIsoDate } from "@/lib/formatters";
+import { getUserTripStats } from "@/lib/trips";
+import ProfileEditor from "../components/profile-editor";
 import ThemeSwitcher from "../components/theme-switcher";
 
 export default function ProfilePage() {
@@ -21,16 +31,18 @@ export default function ProfilePage() {
 }
 
 async function Profile() {
-  const session = await auth();
+  const user = await getAuthenticatedUser();
 
-  if (!session?.user) {
-    redirect("/login");
+  if (!user) {
+    redirect("/login?callbackUrl=/profile");
   }
 
-  const name = session.user.name?.trim() || "TripWise traveler";
+  const stats = await getUserTripStats(user._id);
+
+  const name = user.name;
   const initials = (
-    session.user.name?.trim().charAt(0) ||
-    session.user.email?.charAt(0) ||
+    user.name.charAt(0) ||
+    user.email.charAt(0) ||
     "T"
   ).toUpperCase();
 
@@ -42,7 +54,12 @@ async function Profile() {
             <ArrowLeft size={15} aria-hidden="true" />
             Back to TripWise
           </Link>
-          <ThemeSwitcher />
+          <div className="account-topbar-actions">
+            <Link href="/my-trips" className="account-trips-link">
+              My Trips
+            </Link>
+            <ThemeSwitcher />
+          </div>
         </div>
 
         <div className="account-brand-mark">
@@ -50,13 +67,15 @@ async function Profile() {
         </div>
         <p className="account-eyebrow">YOUR ACCOUNT</p>
         <h1>Your profile</h1>
-        <p>View the account details associated with your TripWise login.</p>
+        <p>
+          Manage your TripWise details, trip milestones, and saved journeys.
+        </p>
 
         <div className="profile-identity">
           <div className="account-avatar profile-avatar">
-            {session.user.image ? (
+            {user.image ? (
               <Image
-                src={session.user.image}
+                src={user.image}
                 alt={`${name}'s profile`}
                 width={80}
                 height={80}
@@ -66,9 +85,33 @@ async function Profile() {
               initials
             )}
           </div>
-          <div>
+          <div className="profile-identity-meta">
             <h2>{name}</h2>
-            <p>{session.user.email || "Email not available"}</p>
+            <p>{user.email || "Email not available"}</p>
+          </div>
+        </div>
+
+        <ProfileEditor initialName={name} />
+
+        <div
+          className="profile-stats-grid"
+          aria-label="Trip statistics summary"
+        >
+          <div className="profile-stat-card">
+            <span>Total saved</span>
+            <strong>{stats.totalTrips}</strong>
+          </div>
+          <div className="profile-stat-card">
+            <span>Upcoming</span>
+            <strong>{stats.upcomingTrips}</strong>
+          </div>
+          <div className="profile-stat-card">
+            <span>Ongoing</span>
+            <strong>{stats.ongoingTrips}</strong>
+          </div>
+          <div className="profile-stat-card">
+            <span>Completed</span>
+            <strong>{stats.completedTrips}</strong>
           </div>
         </div>
 
@@ -79,7 +122,7 @@ async function Profile() {
           </div>
           <div>
             <dt>Email address</dt>
-            <dd>{session.user.email || "Not available"}</dd>
+            <dd>{user.email || "Not available"}</dd>
           </div>
           <div>
             <dt>Account</dt>
@@ -89,6 +132,80 @@ async function Profile() {
             </dd>
           </div>
         </dl>
+
+        {stats.recentDestinations.length > 0 && (
+          <section
+            className="profile-destinations"
+            aria-labelledby="profile-destinations-heading"
+          >
+            <h2 id="profile-destinations-heading">Recent destinations</h2>
+            <div className="profile-destination-chips">
+              {stats.recentDestinations.map((place) => (
+                <Link
+                  key={place}
+                  href={`/my-trips?search=${encodeURIComponent(place)}`}
+                  className="profile-destination-chip"
+                >
+                  <MapPin size={13} aria-hidden="true" />
+                  <span>{place}</span>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+
+        <section
+          className="profile-recent-trips"
+          aria-labelledby="profile-recent-trips-heading"
+        >
+          <div className="profile-recent-header">
+            <div>
+              <p className="account-eyebrow">TRAVEL HISTORY</p>
+              <h2 id="profile-recent-trips-heading">Recent trips</h2>
+            </div>
+            <Link href="/my-trips" className="profile-history-link">
+              View all trip history
+              <ArrowRight size={14} aria-hidden="true" />
+            </Link>
+          </div>
+
+          {stats.recentTrips.length === 0 ? (
+            <div className="profile-recent-empty">
+              <p>You haven&apos;t saved any itineraries yet.</p>
+              <Link href="/#planner" className="primary-button">
+                Plan Your First Trip
+                <ArrowRight size={15} aria-hidden="true" />
+              </Link>
+            </div>
+          ) : (
+            <ul className="profile-recent-list">
+              {stats.recentTrips.map((trip) => (
+                <li key={trip.id}>
+                  <Link
+                    href={`/my-trips/${trip.id}`}
+                    className="profile-recent-item"
+                  >
+                    <div className="profile-recent-main">
+                      <strong>
+                        <MapPin size={14} aria-hidden="true" />
+                        {trip.destination}
+                      </strong>
+                      <span>
+                        <CalendarDays size={13} aria-hidden="true" />
+                        {formatIsoDate(trip.startDate)} –{" "}
+                        {formatIsoDate(trip.endDate)}
+                      </span>
+                    </div>
+                    <div className="profile-recent-meta">
+                      <span>{trip.travelStyle}</span>
+                      <strong>{formatCurrency(trip.budget)}</strong>
+                    </div>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       </article>
     </main>
   );

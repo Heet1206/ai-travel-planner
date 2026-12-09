@@ -158,6 +158,208 @@ export const tripItinerarySchema = z.object({
 });
 
 export type TripItinerary = z.infer<typeof tripItinerarySchema>;
+export type TravelStyle = (typeof travelStyles)[number];
+
+export const tripTimeStatuses = ["upcoming", "ongoing", "completed"] as const;
+export type TripTimeStatus = (typeof tripTimeStatuses)[number];
+
+export const tripDocumentStatuses = [
+  "planned",
+  "upcoming",
+  "ongoing",
+  "completed",
+  "archived",
+] as const;
+export type TripDocumentStatus = (typeof tripDocumentStatuses)[number];
+
+export function normalizeTagList(
+  value: string | string[] | undefined,
+  maxItems = 20
+): string[] {
+  if (!value) return [];
+  const rawItems = Array.isArray(value) ? value : value.split(",");
+  const seen = new Set<string>();
+  const result: string[] = [];
+
+  for (const item of rawItems) {
+    const trimmed = item.trim();
+    if (!trimmed) continue;
+    const normalized = trimmed.slice(0, 60);
+    const key = normalized.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(normalized);
+    if (result.length >= maxItems) break;
+  }
+
+  return result;
+}
+
+export function getTripTimeStatus(
+  startDate: string,
+  endDate: string,
+  referenceDate: Date = new Date()
+): TripTimeStatus {
+  const todayUtc = referenceDate.toISOString().slice(0, 10);
+  if (endDate < todayUtc) return "completed";
+  if (startDate > todayUtc) return "upcoming";
+  return "ongoing";
+}
+
+export const saveTripRequestSchema = z
+  .object({
+    destination: z.string().trim().min(2).max(100).optional(),
+    country: z.string().trim().max(80).optional(),
+    budget: z.coerce.number().int().min(1).max(100_000_000).optional(),
+    currency: z.enum(["INR"]).optional(),
+    travelers: z.coerce.number().int().min(1).max(12).optional(),
+    travelStyle: z.enum(travelStyles).optional(),
+    startDate: z.string().optional(),
+    endDate: z.string().optional(),
+    interests: z
+      .union([
+        z.string().trim().max(500),
+        z.array(z.string().trim().min(1).max(60)).max(20),
+      ])
+      .optional(),
+    dietaryPreferences: z
+      .union([
+        z.string().trim().max(300),
+        z.array(z.string().trim().min(1).max(60)).max(20),
+      ])
+      .optional(),
+    specialRequests: z.string().trim().max(500).optional(),
+    itinerary: tripItinerarySchema,
+  })
+  .superRefine((payload, context) => {
+    const overview = payload.itinerary.tripOverview;
+    const startTimestamp = isoDateTimestamp(overview.startDate);
+    const endTimestamp = isoDateTimestamp(overview.endDate);
+
+    if (startTimestamp === null) {
+      context.addIssue({
+        code: "custom",
+        path: ["itinerary", "tripOverview", "startDate"],
+        message: "Itinerary has an invalid start date.",
+      });
+    }
+
+    if (endTimestamp === null) {
+      context.addIssue({
+        code: "custom",
+        path: ["itinerary", "tripOverview", "endDate"],
+        message: "Itinerary has an invalid end date.",
+      });
+    }
+
+    if (startTimestamp !== null && endTimestamp !== null) {
+      if (endTimestamp <= startTimestamp) {
+        context.addIssue({
+          code: "custom",
+          path: ["itinerary", "tripOverview", "endDate"],
+          message: "Return date must be after the departure date.",
+        });
+      } else {
+        const expectedDuration =
+          Math.round((endTimestamp - startTimestamp) / 86_400_000) + 1;
+        if (
+          overview.duration !== expectedDuration ||
+          payload.itinerary.days.length !== expectedDuration
+        ) {
+          context.addIssue({
+            code: "custom",
+            path: ["itinerary", "days"],
+            message: "Itinerary days do not match the trip duration.",
+          });
+        }
+      }
+    }
+
+    if (
+      payload.startDate !== undefined &&
+      isoDateTimestamp(payload.startDate) === null
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["startDate"],
+        message: "Enter a valid departure date.",
+      });
+    }
+
+    if (
+      payload.endDate !== undefined &&
+      isoDateTimestamp(payload.endDate) === null
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["endDate"],
+        message: "Enter a valid return date.",
+      });
+    }
+  });
+
+export type SaveTripRequest = z.infer<typeof saveTripRequestSchema>;
+
+export const updateTripRequestSchema = z
+  .object({
+    country: z.string().trim().max(80).optional(),
+    interests: z
+      .union([
+        z.string().trim().max(500),
+        z.array(z.string().trim().min(1).max(60)).max(20),
+      ])
+      .optional(),
+    dietaryPreferences: z
+      .union([
+        z.string().trim().max(300),
+        z.array(z.string().trim().min(1).max(60)).max(20),
+      ])
+      .optional(),
+    specialRequests: z.string().trim().max(500).optional(),
+    status: z.enum(tripDocumentStatuses).optional(),
+  })
+  .refine((data) => Object.keys(data).length > 0, {
+    message: "Provide at least one field to update.",
+  });
+
+export type UpdateTripRequest = z.infer<typeof updateTripRequestSchema>;
+
+export const updateProfileSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, "Name must contain at least 2 characters.")
+    .max(60, "Name cannot exceed 60 characters."),
+});
+
+export type UpdateProfileRequest = z.infer<typeof updateProfileSchema>;
+
+export interface SavedTripSummary {
+  id: string;
+  destination: string;
+  country: string;
+  budget: number;
+  currency: "INR";
+  travelers: number;
+  travelStyle: TravelStyle;
+  startDate: string;
+  endDate: string;
+  duration: number;
+  totalEstimatedBudget: number;
+  budgetAssessment: TripItinerary["tripOverview"]["budgetAssessment"];
+  description: string;
+  interests: string[];
+  dietaryPreferences: string[];
+  specialRequests: string;
+  status: TripDocumentStatus;
+  timeStatus: TripTimeStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SavedTrip extends SavedTripSummary {
+  itinerary: TripItinerary;
+}
 
 export function calculateBudgetTotal(
   breakdown: TripItinerary["budgetBreakdown"]

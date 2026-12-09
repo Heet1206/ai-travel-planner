@@ -73,9 +73,16 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   ],
 
   callbacks: {
-    async jwt({ token, user }) {
+    async jwt({ token, user, trigger, session }) {
       if (user) {
         token.id = user.id;
+      }
+
+      if (trigger === "update" && session && typeof session.name === "string") {
+        const trimmedName = session.name.trim();
+        if (trimmedName.length >= 2 && trimmedName.length <= 60) {
+          token.name = trimmedName;
+        }
       }
 
       return token;
@@ -84,6 +91,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     async session({ session, token }) {
       if (session.user && token.sub) {
         session.user.id = token.id as string;
+      }
+      if (session.user && typeof token.name === "string") {
+        session.user.name = token.name;
       }
 
       return session;
